@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CNC Devir & İlerleme Hesaplayıcı</title>
+
+  <meta name="theme-color" content="#2563eb" />
+
+  <style>
+    body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto;background:#f8fafc;color:#0f172a}
+    header{padding:20px;text-align:center;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff}
+    header h1{margin:0;font-size:22px;font-weight:600}
+    header p{margin:6px 0 0;font-size:14px;opacity:.9}
+
+    .container{padding:16px;max-width:760px;margin:auto}
+    .card{background:#fff;border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 8px 24px rgba(15,23,42,.08)}
+    .card h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+
+    label{display:block;margin-top:12px;font-size:14px;font-weight:500}
+    select,input{width:100%;padding:12px;margin-top:6px;border-radius:12px;border:1px solid #e5e7eb;font-size:14px;background:#fff}
+
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+    .chips{display:flex;gap:10px;margin-top:10px}
+    .chip{flex:1;text-align:center;padding:10px;border-radius:999px;border:1px solid #e5e7eb;cursor:pointer;font-size:14px}
+    .chip.active{background:#2563eb;color:#fff;border-color:#2563eb}
+
+    button{margin-top:18px;width:100%;padding:14px;border-radius:14px;border:none;font-size:16px;font-weight:600;color:#fff;background:#22c55e;cursor:pointer}
+
+    .hint{margin-top:10px;font-size:13px;color:#2563eb}
+    .result{margin-top:14px;padding:14px;background:#f1f5f9;border-radius:14px;font-size:15px;line-height:1.7}
+
+    details{border-radius:16px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.08);padding:14px}
+    summary{font-weight:600;font-size:15px;cursor:pointer}
+    .rules{margin-top:10px;font-size:14px;line-height:1.6}
+    .rules li{margin-bottom:8px}
+
+    footer{text-align:center;font-size:12px;color:#64748b;margin:24px 0}
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🛠️ CNC Kesme Değerleri</h1>
+  <p>Takım – Malzeme – İşleme göre otomatik öneri</p>
+</header>
+
+<div class="container">
+
+<div class="card">
+  <h2>⚙️ İşlem Türü</h2>
+  <select id="operation" onchange="loadTools()">
+    <option value="">Seçiniz</option>
+    <option value="freze">🌀 Frezeleme</option>
+    <option value="delme">🛢️ Delme</option>
+    <option value="tornalama">⭕ Tornalama</option>
+  </select>
+</div>
+
+<div class="card">
+  <h2>🧱 Malzeme</h2>
+  <select id="material" onchange="updateSuggestion()">
+    <option value="">Seçiniz</option>
+    <option value="P">P – Çelik</option>
+    <option value="M">M – Paslanmaz</option>
+    <option value="K">K – Dökme Demir</option>
+    <option value="N">N – Demir İçermeyen</option>
+  </select>
+</div>
+
+<div class="card">
+  <h2>🧰 Takım</h2>
+  <select id="tool" onchange="updateSuggestion()">
+    <option value="">Önce işlem seçiniz</option>
+  </select>
+
+  <div class="row">
+    <div>
+      <label>Takım Çapı (mm)</label>
+      <input type="number" id="diameter" placeholder="10">
+    </div>
+    <div>
+      <label>Ağız Sayısı</label>
+      <input type="number" id="teeth" placeholder="4">
+    </div>
+  </div>
+
+  <label>İşleme Tipi</label>
+  <div class="chips">
+    <div class="chip active" onclick="setMode('kaba')" id="kaba">Kaba</div>
+    <div class="chip" onclick="setMode('finis')" id="finis">Finis</div>
+  </div>
+
+  <div class="hint" id="suggestion">Önerilen değerler otomatik gösterilir</div>
+</div>
+
+<div class="card">
+  <h2>📐 Hesaplama</h2>
+  <div class="row">
+    <div>
+      <label>Vc (m/dk)</label>
+      <input type="number" id="vc">
+    </div>
+    <div>
+      <label id="fzLabel">fz (mm)</label>
+      <input type="number" step="0.01" id="fz">
+    </div>
+  </div>
+
+  <button onclick="calculate()">Hesapla</button>
+  <div class="result" id="result"></div>
+</div>
+
+<details>
+  <summary>⭐ CNC Altın Kuralları</summary>
+  <ul class="rules">
+    <li>🔴 <b>Takım kırılıyorsa:</b> fz fazla olabilir → %20 düşür</li>
+    <li>🔥 <b>Takım yanıyorsa:</b> Vc çok yüksek → devri düşür veya soğutmayı artır</li>
+    <li>📉 <b>Titreşim varsa:</b> deviri %10 azalt, ilerlemeyi koru</li>
+    <li>🟢 <b>Yüzey kötüyse:</b> finis moduna geç, fz düşür</li>
+    <li>⚠️ <b>Ses artıyorsa:</b> takım aşınmış olabilir</li>
+  </ul>
+</details>
+
+<footer>
+  Offline çalışır • CNC ustaları için
+</footer>
+</div>
+
+<script>
+const data={
+  freze:{
+    "Saplı Tarama":{P:[180,.1,.3],M:[100,.1,.3],K:[250,.1,.3],N:[400,.1,.3]},
+    "Yüzey Tarama":{P:[180,.1,.3],M:[100,.1,.3],K:[225,.1,.3],N:[400,.1,.3]},
+    "Fast Feed Freze":{K:[225,.1,.3]},
+    "Parmak Freze":{P:[130,.03,.08],M:[70,.03,.08],K:[140,.03,.08],N:[300,.03,.08]},
+    "T Freze":{P:[120,.05,.2],M:[80,.05,.2],K:[110,.05,.2],N:[200,.05,.2]}
+  },
+  delme:{
+    "Gundrill":{P:[80,.03,.03],M:[50,.03,.03],K:[120,.03,.03],N:[100,.03,.03]},
+    "HSS Matkap":{P:[10,.03,.03],M:[5,.03,.03],K:[30,.03,.03],N:[60,.03,.03]},
+    "Karbür Matkap":{P:[90,.18,.25],M:[60,.18,.25],K:[120,.18,.25],N:[200,.18,.25]},
+    "Chamdrill":{P:[110,.1,.25],M:[60,.1,.25],K:[130,.1,.25],N:[200,.1,.25]},
+    "U-Drill":{P:[110,.1,.2],M:[70,.1,.2],K:[100,.1,.2],N:[150,.1,.2]}
+  },
+  tornalama:{
+    "Dış Çap Tornalama":{P:[225,.1,.4],M:[100,.1,.4],K:[250,.1,.4],N:[600,.1,.4]},
+    "İç Çap Tornalama":{P:[185,.05,.25],M:[100,.05,.25],K:[250,.05,.25],N:[600,.05,.25]},
+    "Alın Tornalama":{P:[225,.1,.4],M:[100,.1,.4],K:[250,.1,.4],N:[600,.1,.4]},
+    "Dış Kanal Açma":{P:[150,.1,.4],M:[80,.1,.4],K:[150,.1,.4],N:[600,.1,.4]},
+    "İç Kanal Açma":{P:[125,.05,.15],M:[80,.05,.15],K:[150,.05,.15],N:[600,.05,.15]},
+    "Dış Diş Çekme":{P:[80,.1,.1],M:[50,.1,.1],K:[120,.1,.1],N:[600,.1,.1]}
+  }
+};
+
+let mode='kaba';
+
+function setMode(m){
+  mode=m;
+  document.getElementById('kaba').classList.remove('active');
+  document.getElementById('finis').classList.remove('active');
+  document.getElementById(m).classList.add('active');
+  updateSuggestion();
+}
+
+function loadTools(){
+  const op=document.getElementById('operation').value;
+  const tool=document.getElementById('tool');
+  tool.innerHTML='<option value="">Seçiniz</option>';
+  if(!data[op]) return;
+  Object.keys(data[op]).forEach(t=>{
+    const o=document.createElement('option');
+    o.value=t;
+    o.textContent=t;
+    tool.appendChild(o);
+  });
+
+  document.getElementById('fzLabel').innerText = op==='delme' ? 'fz (mm/dev)' : 'fz (mm)';
+}
+
+function updateSuggestion(){
+  const op=document.getElementById('operation').value;
+  const mat=document.getElementById('material').value;
+  const t=document.getElementById('tool').value;
+  if(!op||!mat||!t) return;
+
+  const v=data[op][t][mat];
+  document.getElementById('vc').value=v[0];
+  document.getElementById('fz').value=mode==='kaba'?v[2]:v[1];
+  document.getElementById('suggestion').innerHTML=
+    `Önerilen Vc: <b>${v[0]}</b> m/dk<br>fz aralığı: ${v[1]} – ${v[2]} (${op==='delme'?'mm/dev':'mm'})`;
+}
+
+function calculate(){
+  const d=+document.getElementById('diameter').value;
+  const z=+document.getElementById('teeth').value;
+  const vc=+document.getElementById('vc').value;
+  const fz=+document.getElementById('fz').value;
+  const op=document.getElementById('operation').value;
+
+  if(!d||!vc||!fz){
+    document.getElementById('result').innerHTML='❌ Eksik değer';
+    return;
+  }
+
+  const n=(1000*vc)/(Math.PI*d);
+  let f;
+
+  if(op==='delme'){
+    f=n*fz; // mm/dev → mm/dk
+  }else{
+    f=n*z*fz;
+  }
+
+  let warning='';
+  if(fz>0.3) warning='<br>⚠️ İlerleme yüksek, takım kırılma riski!';
+
+  document.getElementById('result').innerHTML=
+    `🔁 <b>${n.toFixed(0)}</b> dev/dk<br>➡️ <b>${f.toFixed(0)}</b> mm/dk${warning}`;
+}
+</script>
+</body>
+</html>
